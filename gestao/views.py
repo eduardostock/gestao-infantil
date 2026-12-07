@@ -7,11 +7,13 @@ from django.db.models import Sum, Value, DecimalField
 from django.db.models.functions import Coalesce
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
+from django.views.decorators.cache import never_cache
 from .models import Crianca, Responsavel, Mensalidade, Atividade
 from .forms import CriancaForm, ResponsavelForm, VinculoForm, MensalidadeForm, PagamentoForm, AtividadeForm
 from .services import vincular, registrar_pagamento
 
 def administrativo(fn):
+    @never_cache
     @login_required
     @wraps(fn)
     def wrapped(request,*args,**kwargs):
@@ -74,7 +76,15 @@ def mensalidade_form(request):
 @administrativo
 def pagamento_form(request):
     inicial=request.GET.get('mensalidade','')
-    disponiveis=Mensalidade.objects.filter(status__in=['pendente','parcial']).select_related('crianca')
+    # Calcula os totais de todas as mensalidades em uma única consulta.
+    disponiveis = (
+        Mensalidade.objects.filter(status__in=['pendente', 'parcial'])
+        .select_related('crianca')
+        .annotate(total_pago=Coalesce(
+            Sum('pagamentos__valor_pago'),
+            Value(0, output_field=DecimalField(max_digits=10, decimal_places=2)),
+        ))
+    )
     if not disponiveis.exists():
         messages.info(request,'Não há mensalidades com saldo pendente. Cadastre uma mensalidade primeiro.'); return redirect('financeiro')
     m=disponiveis.filter(pk=int(inicial)).first() if inicial.isdigit() and len(inicial)<19 else None
@@ -86,7 +96,15 @@ def pagamento_form(request):
         except ValidationError as e: form.add_error('valor_pago',e)
         else: messages.success(request,'Pagamento registrado com sucesso!'); return redirect('resultado',pk=m.pk)
     # data attributes are emitted by autoescaped Django templates; JS only reads text/values.
-    opcoes=[{'id':x.pk,'crianca':x.crianca.nome,'crianca_id':x.crianca_id,'saldo':format(x.saldo,'.2f')} for x in disponiveis]
+    opcoes = [
+        {
+            'id': x.pk,
+            'crianca': x.crianca.nome,
+            'crianca_id': x.crianca_id,
+            'saldo': format(x.valor - x.total_pago, '.2f'),
+        }
+        for x in disponiveis
+    ]
     return render(request,'gestao/pagamento.html',{'form':form,'mensalidade':m,'opcoes':opcoes})
 
 @administrativo
