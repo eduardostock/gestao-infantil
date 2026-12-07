@@ -1,4 +1,7 @@
 from datetime import date, timedelta
+from unittest.mock import patch
+from django.core.management import call_command
+from django.db import DatabaseError
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -71,3 +74,22 @@ class FluxoTest(TestCase):
         resp = self.client.get(reverse('financeiro'), {'atrasadas': '1', 'crianca': self.c.pk})
         self.assertEqual({m.pk for m in resp.context['registros']}, {self.m.pk, parcial.pk})
         self.assertContains(resp, 'Em atraso', count=2)
+
+    def test_healthz_up(self):
+        resp = self.client.get(reverse('healthz'), secure=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {'status': 'up'})
+        self.assertIn('no-store', resp.headers['Cache-Control'])
+
+    def test_healthz_down(self):
+        with patch('config.urls.connection.cursor', side_effect=DatabaseError('indisponivel')):
+            resp = self.client.get(reverse('healthz'), secure=True)
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json(), {'status': 'down'})
+
+    def test_dados_demo_deploy_idempotente(self):
+        with patch.dict('os.environ', {'DEMO_MODE': '1', 'DJANGO_SUPERUSER_USERNAME': 'demo_ci', 'DJANGO_SUPERUSER_PASSWORD': 'Senha-Exclusiva-Demo-2026!'}):
+            call_command('dados_demo', criar_admin=True)
+            call_command('dados_demo', criar_admin=True)
+        self.assertEqual(Crianca.objects.filter(nome__startswith='Criança Fictícia ').count(), 24)
+        self.assertTrue(get_user_model().objects.get(username='demo_ci').is_superuser)
