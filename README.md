@@ -26,8 +26,12 @@ Painel → Registrar pagamento → escolha Criança Exemplo e dezembro/2026 → 
 
 Entidades: Crianca, Responsavel, CriancaResponsavel, Mensalidade, Pagamento, Atividade. Django mantém suas próprias tabelas de usuários e sessões. Não há exclusão física de registros financeiros, integração bancária, WhatsApp automatizado ou aplicativo nativo.
 
-## Hospedagem
-A configuração `render.yaml` é uma proposta para demonstração com dados fictícios. Configure um PostgreSQL remoto, DATABASE_URL, SECRET_KEY, ALLOWED_HOSTS (host sem protocolo) e CSRF_TRUSTED_ORIGINS (URL HTTPS). Mantenha DEBUG=0; `TRUST_PROXY=1` apenas quando a hospedagem controla o cabeçalho X-Forwarded-Proto. Gere e versione migrações e o CSS Bootstrap antes da implantação. O plano gratuito pode suspender serviços e ter expiração de banco; não usar dados reais nesse plano. Antes de implantar, revise `python manage.py check --deploy`, backups, permissões, dependências e logs. Crie a conta administrativa por um terminal seguro no ambiente de destino; não a inclua no código.
+## Hospedagem de demonstração no Render
+O arquivo `render.yaml` provisiona um Web Service Python/Gunicorn e PostgreSQL 18 na mesma região, com planos gratuitos. No painel Render, crie um Blueprint a partir deste repositório e escolha a branch que contém esta configuração. Informe `DJANGO_SUPERUSER_USERNAME` e uma senha exclusiva e forte de pelo menos 15 caracteres em `DJANGO_SUPERUSER_PASSWORD`. Não publique credenciais nem as inclua em capturas. A conexão interna e SECRET_KEY são provisionadas pelo Render. O build instala dependências, coleta arquivos estáticos, aplica migrações e cria a conta administrativa e dados fictícios sem reiniciar registros existentes. DEBUG=0 e a aplicação usa HTTPS.
+
+A rota pública `/healthz/` verifica PostgreSQL com SELECT 1 e retorna HTTP 200/status up ou 503/status down, sem dados pessoais e sem cache. O Render usa essa rota nas verificações de saúde. Consulte Events, Logs e Metrics no painel para acompanhar disponibilidade e falhas. A publicação efetiva deve ser confirmada pelo endereço onrender.com atribuído pelo serviço.
+
+O plano gratuito serve apenas à demonstração acadêmica: o serviço pode hibernar e o banco gratuito expira após 30 dias. Não utilize dados reais. Uma implantação institucional exige plano adequado, backups, política de privacidade, revisão de segurança e acessibilidade. Antes de usar com dados reais, desative DEMO_MODE, remova a inicialização de dados fictícios do build e revise as credenciais e permissões.
 
 ## Verificação
 Os testes automatizados em `gestao/tests` verificam o fluxo e controles selecionados. Execute em PostgreSQL local com dados de teste, nunca em produção. O teste de usabilidade externo, medição RNF03 (LCP mediano ≤ 3 s em cinco medições) e revisão completa de acessibilidade e segurança ainda devem ser realizados. Não inclua dados pessoais, backups, credenciais ou capturas com informações reais neste repositório público.
