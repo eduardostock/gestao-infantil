@@ -43,22 +43,7 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_SSL_REDIRECT = not DEBUG
 # A sonda interna de saúde não contém dados privados nem exige sessão.
-SECURE_REDIRECT_EXEMPT = [r'^healthz/
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO','https') if os.getenv('TRUST_PROXY') == '1' else None
-SECURE_CONTENT_TYPE_NOSNIFF = True
-X_FRAME_OPTIONS = 'DENY'
-SECURE_HSTS_SECONDS = 3600 if not DEBUG else 0
-from django.utils.csp import CSP
-SECURE_CSP = {'default-src':[CSP.SELF], 'script-src':[CSP.SELF], 'style-src':[CSP.SELF], 'img-src':[CSP.SELF,'data:'], 'object-src':[CSP.NONE], 'base-uri':[CSP.SELF], 'frame-ancestors':[CSP.NONE], 'form-action':[CSP.SELF]}
-LANGUAGE_CODE = 'pt-br'
-TIME_ZONE = 'America/Sao_Paulo'
-USE_I18N = True
-USE_TZ = True
-STATIC_URL = '/static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'
-STORAGES = {'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'}, 'staticfiles':{'BACKEND':'whitenoise.storage.CompressedManifestStaticFilesStorage'}}
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-]
+SECURE_REDIRECT_EXEMPT = [r'^healthz/$']
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO','https') if os.getenv('TRUST_PROXY') == '1' else None
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
