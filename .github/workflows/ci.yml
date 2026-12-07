@@ -1,0 +1,58 @@
+name: CI - Build e testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build e testes (Django + PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: gestao_infantil
+          POSTGRES_USER: gestao_ci
+          POSTGRES_PASSWORD: ci_ephemeral_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gestao_ci -d gestao_infantil"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DEBUG: '1'
+      DATABASE_URL: postgresql://gestao_ci:ci_ephemeral_only@127.0.0.1:5432/gestao_infantil
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v5
+      - name: Configurar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Instalar dependencias
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install 'coverage>=7,<8'
+      - name: Verificar projeto e migracoes
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+      - name: Build dos arquivos estaticos
+        run: python manage.py collectstatic --noinput
+      - name: Executar testes automatizados
+        run: python -m coverage run --source=gestao,config manage.py test
+      - name: Relatorio de cobertura (minimo 80%)
+        run: python -m coverage report --omit="*/migrations/*,*/tests/*,*/tests.py,*/test_*.py" --precision=0 --fail-under=80

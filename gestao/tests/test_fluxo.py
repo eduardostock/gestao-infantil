@@ -1,9 +1,13 @@
-from datetime import date
+from datetime import date, timedelta
+from unittest.mock import patch
+from django.core.management import call_command
+from django.db import DatabaseError
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from gestao.models import Crianca, Responsavel, Mensalidade, Pagamento
 from gestao.services import vincular, registrar_pagamento
 
@@ -50,3 +54,42 @@ class FluxoTest(TestCase):
         bom=self.client.post(reverse('login'),{'username':'teste_admin','password':'Senha-Ficticia-de-Teste-2026!'})
         self.assertEqual(bom.status_code,302)
         self.assertIn('_auth_user_id',self.client.session)
+
+    def test_financeiro_identifica_atraso_e_filtra(self):
+        self.login()
+        hoje = timezone.localdate()
+        Mensalidade.objects.filter(pk=self.m.pk).update(vencimento=hoje-timedelta(days=1))
+        pagas = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 1, 1), vencimento=hoje-timedelta(days=1), valor=Decimal('500.00'), status='paga')
+        futura = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 2, 1), vencimento=hoje+timedelta(days=1), valor=Decimal('500.00'))
+        hoje_m = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 3, 1), vencimento=hoje, valor=Decimal('500.00'))
+        cancelada = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 4, 1), vencimento=hoje-timedelta(days=1), valor=Decimal('500.00'), status='cancelada')
+        parcial = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 5, 1), vencimento=hoje-timedelta(days=1), valor=Decimal('500.00'), status='parcial')
+        resp = self.client.get(reverse('financeiro'))
+        self.assertContains(resp, 'Em atraso', count=2)
+        flags = {m.pk: m.em_atraso for m in resp.context['registros']}
+        self.assertTrue(flags[self.m.pk])
+        self.assertTrue(flags[parcial.pk])
+        for m in (pagas, futura, hoje_m, cancelada):
+            self.assertFalse(flags[m.pk])
+        resp = self.client.get(reverse('financeiro'), {'atrasadas': '1', 'crianca': self.c.pk})
+        self.assertEqual({m.pk for m in resp.context['registros']}, {self.m.pk, parcial.pk})
+        self.assertContains(resp, 'Em atraso', count=2)
+
+    def test_healthz_up(self):
+        resp = self.client.get(reverse('healthz'), secure=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {'status': 'up'})
+        self.assertIn('no-store', resp.headers['Cache-Control'])
+
+    def test_healthz_down(self):
+        with patch('config.urls.connection.cursor', side_effect=DatabaseError('indisponivel')):
+            resp = self.client.get(reverse('healthz'), secure=True)
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json(), {'status': 'down'})
+
+    def test_dados_demo_deploy_idempotente(self):
+        with patch.dict('os.environ', {'DEMO_MODE': '1', 'DJANGO_SUPERUSER_USERNAME': 'demo_ci', 'DJANGO_SUPERUSER_PASSWORD': 'Senha-Exclusiva-Demo-2026!'}):
+            call_command('dados_demo', criar_admin=True)
+            call_command('dados_demo', criar_admin=True)
+        self.assertEqual(Crianca.objects.filter(nome__startswith='Criança Fictícia ').count(), 24)
+        self.assertTrue(get_user_model().objects.get(username='demo_ci').is_superuser)
