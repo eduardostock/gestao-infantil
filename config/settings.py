@@ -10,6 +10,10 @@ if not SECRET_KEY:
     raise ImproperlyConfigured('Defina SECRET_KEY no ambiente.')
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1' if DEBUG else '').split(',')
 CSRF_TRUSTED_ORIGINS = [x for x in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if x]
+RENDER_HOST = os.getenv('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_HOST}')
 if not os.getenv('DATABASE_URL'):
     raise ImproperlyConfigured('Defina DATABASE_URL apontando para PostgreSQL.')
 DATABASES = {'default': dj_database_url.config(conn_max_age=0)}
@@ -38,6 +42,23 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_SSL_REDIRECT = not DEBUG
+# A sonda interna de saúde não contém dados privados nem exige sessão.
+SECURE_REDIRECT_EXEMPT = [r'^healthz/
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO','https') if os.getenv('TRUST_PROXY') == '1' else None
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+SECURE_HSTS_SECONDS = 3600 if not DEBUG else 0
+from django.utils.csp import CSP
+SECURE_CSP = {'default-src':[CSP.SELF], 'script-src':[CSP.SELF], 'style-src':[CSP.SELF], 'img-src':[CSP.SELF,'data:'], 'object-src':[CSP.NONE], 'base-uri':[CSP.SELF], 'frame-ancestors':[CSP.NONE], 'form-action':[CSP.SELF]}
+LANGUAGE_CODE = 'pt-br'
+TIME_ZONE = 'America/Sao_Paulo'
+USE_I18N = True
+USE_TZ = True
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'}, 'staticfiles':{'BACKEND':'whitenoise.storage.CompressedManifestStaticFilesStorage'}}
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+]
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO','https') if os.getenv('TRUST_PROXY') == '1' else None
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
