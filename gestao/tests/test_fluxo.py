@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from gestao.models import Crianca, Responsavel, Mensalidade, Pagamento
 from gestao.services import vincular, registrar_pagamento
 
@@ -50,3 +51,23 @@ class FluxoTest(TestCase):
         bom=self.client.post(reverse('login'),{'username':'teste_admin','password':'Senha-Ficticia-de-Teste-2026!'})
         self.assertEqual(bom.status_code,302)
         self.assertIn('_auth_user_id',self.client.session)
+
+    def test_financeiro_identifica_atraso_e_filtra(self):
+        self.login()
+        hoje = timezone.localdate()
+        Mensalidade.objects.filter(pk=self.m.pk).update(vencimento=hoje-timedelta(days=1))
+        pagas = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 1, 1), vencimento=hoje-timedelta(days=1), valor=Decimal('500.00'), status='paga')
+        futura = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 2, 1), vencimento=hoje+timedelta(days=1), valor=Decimal('500.00'))
+        hoje_m = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 3, 1), vencimento=hoje, valor=Decimal('500.00'))
+        cancelada = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 4, 1), vencimento=hoje-timedelta(days=1), valor=Decimal('500.00'), status='cancelada')
+        parcial = Mensalidade.objects.create(crianca=self.c, competencia=date(2025, 5, 1), vencimento=hoje-timedelta(days=1), valor=Decimal('500.00'), status='parcial')
+        resp = self.client.get(reverse('financeiro'))
+        self.assertContains(resp, 'Em atraso', count=2)
+        flags = {m.pk: m.em_atraso for m in resp.context['registros']}
+        self.assertTrue(flags[self.m.pk])
+        self.assertTrue(flags[parcial.pk])
+        for m in (pagas, futura, hoje_m, cancelada):
+            self.assertFalse(flags[m.pk])
+        resp = self.client.get(reverse('financeiro'), {'atrasadas': '1', 'crianca': self.c.pk})
+        self.assertEqual({m.pk for m in resp.context['registros']}, {self.m.pk, parcial.pk})
+        self.assertContains(resp, 'Em atraso', count=2)
